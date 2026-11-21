@@ -6,14 +6,6 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "**.microlink.io",
-      },
-      {
-        protocol: "https",
-        hostname: "microlink-cdn.s3.amazonaws.com",
-      },
-      {
-        protocol: "https",
         hostname: "**.scdn.co",
       },
       {

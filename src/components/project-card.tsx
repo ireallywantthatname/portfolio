@@ -58,24 +58,19 @@ function LanguageLogo({ name, color }: { name: string; color: string | null }) {
   );
 }
 
-export function ProjectCard({
-  repo,
-  screenshotUrl,
-}: {
-  repo: PinnedRepo;
-  screenshotUrl?: string | null;
-}) {
+export function ProjectCard({ repo }: { repo: PinnedRepo }) {
   const homepageUrl = repo.homepageUrl;
   const hasLive = Boolean(homepageUrl);
+  const imageUrl = repo.readmeImageUrl;
 
   return (
     <article className={cn(panel, "relative overflow-hidden p-5 md:p-4")}>
       <div className="space-y-4">
-        {screenshotUrl ? (
+        {imageUrl ? (
           <div className="relative aspect-video w-full overflow-hidden rounded-base border-2 border-border bg-background">
             <Image
-              src={screenshotUrl}
-              alt={`Homepage screenshot of ${repo.name}`}
+              src={imageUrl}
+              alt={`Screenshot of ${repo.name}`}
               fill
               className="object-cover object-top"
               sizes="(max-width: 800px) 100vw, 760px"
