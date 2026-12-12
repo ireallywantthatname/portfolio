@@ -3,24 +3,6 @@
 
 @custom-variant dark (&:is(.dark *));
 
-@font-face {
-  font-family: "PixelMplus";
-  font-weight: 400;
-  font-display: swap;
-  src:
-    url("../fonts/PixelMplus10-Regular.ttf") format("truetype"),
-    url("../fonts/PixelMplus12-Regular.ttf") format("truetype");
-}
-
-@font-face {
-  font-family: "PixelMplus";
-  font-weight: 700;
-  font-display: swap;
-  src:
-    url("../fonts/PixelMplus10-Bold.ttf") format("truetype"),
-    url("../fonts/PixelMplus12-Bold.ttf") format("truetype");
-}
-
 :root {
   --background: oklch(93.5% 0.028 300);
   --secondary-background: oklch(99% 0.005 300);
@@ -104,7 +86,7 @@
   --shadow-press: 2px 2px 0px 0px var(--border);
   --font-weight-base: 500;
   --font-weight-heading: 700;
-  --font-pixel: "PixelMplus", ui-sans-serif, system-ui, sans-serif;
+  --font-pixel: var(--font-pixel-face), ui-sans-serif, system-ui, sans-serif;
   --font-base: var(--font-pixel);
   --font-heading: var(--font-pixel);
 

@@ -41,6 +41,7 @@ function useNowPlaying() {
   useEffect(() => {
     let cancelled = false;
     let controller: AbortController | null = null;
+    let timer: number | null = null;
 
     async function load() {
       controller?.abort();
@@ -68,15 +69,40 @@ function useNowPlaying() {
       }
     }
 
-    void load();
-    const timer = window.setInterval(() => {
+    const stopPolling = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+      controller?.abort();
+    };
+
+    const startPolling = () => {
+      stopPolling();
       void load();
-    }, 30_000);
+      timer = window.setInterval(() => {
+        void load();
+      }, 30_000);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopPolling();
+      } else {
+        startPolling();
+      }
+    };
+
+    if (!document.hidden) {
+      startPolling();
+    }
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       cancelled = true;
-      controller?.abort();
-      window.clearInterval(timer);
+      stopPolling();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
@@ -96,16 +122,49 @@ function useProgress(
     const started = performance.now();
     const base = playing.progressMs;
     const duration = playing.durationMs;
-    let frame = 0;
+    let timer: number | null = null;
 
-    const tick = (now: number) => {
-      setProgressMs(Math.min(duration, base + (now - started)));
-      frame = window.requestAnimationFrame(tick);
+    const currentProgress = () =>
+      Math.min(duration, base + (performance.now() - started));
+
+    const stopTick = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
     };
 
-    setProgressMs(base);
-    frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
+    const startTick = () => {
+      stopTick();
+      const next = currentProgress();
+      setProgressMs(next);
+      if (next >= duration || document.hidden) {
+        return;
+      }
+      timer = window.setInterval(() => {
+        const value = currentProgress();
+        setProgressMs(value);
+        if (value >= duration) {
+          stopTick();
+        }
+      }, 1000);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopTick();
+      } else {
+        startTick();
+      }
+    };
+
+    startTick();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      stopTick();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [playing]);
 
   return progressMs;
@@ -156,7 +215,10 @@ function Progress({
   return (
     <div className="mt-2 flex items-center gap-2">
       <div className="h-2 flex-1 overflow-hidden rounded-base border-2 border-border bg-background">
-        <div className="h-full bg-main" style={{ width: `${ratio * 100}%` }} />
+        <div
+          className="h-full w-full origin-left bg-main transition-transform duration-1000 ease-linear motion-reduce:transition-none"
+          style={{ transform: `scaleX(${ratio})` }}
+        />
       </div>
       <p className="shrink-0 text-[11px] tabular-nums tracking-[0.06em] text-muted-foreground">
         {formatMs(progressMs)} / {formatMs(durationMs)}

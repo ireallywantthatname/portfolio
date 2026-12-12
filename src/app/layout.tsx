@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 
 import { DitherBackground } from "@/components/dither-background";
 import { SiteShell } from "@/components/site-shell";
@@ -7,6 +8,24 @@ import { getGitHubProfile } from "@/lib/github";
 import { site } from "@/lib/site";
 
 import "./globals.css";
+
+const pixelMplus = localFont({
+  src: [
+    {
+      path: "../fonts/PixelMplus10-Regular.woff2",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "../fonts/PixelMplus10-Bold.woff2",
+      weight: "700",
+      style: "normal",
+    },
+  ],
+  variable: "--font-pixel-face",
+  display: "swap",
+  fallback: ["ui-sans-serif", "system-ui", "sans-serif"],
+});
 
 export async function generateMetadata(): Promise<Metadata> {
   const profile = await getGitHubProfile(site.githubUser);
@@ -32,7 +51,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={pixelMplus.variable} suppressHydrationWarning>
       <body>
         <ThemeProvider
           attribute="class"

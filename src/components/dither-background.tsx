@@ -7,14 +7,31 @@ const Dither = dynamic(() => import("@/components/dither"), { ssr: false });
 
 export function DitherBackground() {
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [showDither, setShowDither] = useState(false);
 
   useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReduceMotion(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setReduceMotion(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const portraitQuery = window.matchMedia("(orientation: portrait)");
+
+    setReduceMotion(motionQuery.matches);
+    setShowDither(!portraitQuery.matches);
+
+    const onMotionChange = (e: MediaQueryListEvent) =>
+      setReduceMotion(e.matches);
+    const onPortraitChange = (e: MediaQueryListEvent) =>
+      setShowDither(!e.matches);
+
+    motionQuery.addEventListener("change", onMotionChange);
+    portraitQuery.addEventListener("change", onPortraitChange);
+    return () => {
+      motionQuery.removeEventListener("change", onMotionChange);
+      portraitQuery.removeEventListener("change", onPortraitChange);
+    };
   }, []);
+
+  if (!showDither) {
+    return null;
+  }
 
   return (
     <div className="pointer-events-none fixed inset-0 -z-10" aria-hidden="true">
