@@ -99,7 +99,7 @@ SPOTIFY_REFRESH_TOKEN=
 | `SPOTIFY_CLIENT_SECRET` | Next.js | yes for now playing | Spotify app |
 | `SPOTIFY_REDIRECT_URI` | Next.js | local only | One-time OAuth callback |
 | `SPOTIFY_REFRESH_TOKEN` | Next.js | yes for now playing | Server access to your player |
-| `GEMINI_API_KEY` | Convex | yes | 768-dim embeddings (`text-embedding-004`) |
+| `GEMINI_API_KEY` | Convex | yes | 768-dim embeddings (`gemini-embedding-001`) |
 | `GITHUB_WEBHOOK_SECRET` | Convex | yes for webhook | HMAC check on GitHub push events |
 | `GITHUB_OWNER` | Convex | no | Defaults to `ireallywantthatname` |
 
@@ -121,7 +121,7 @@ Answers come only from indexed `CONTEXT.md` files on pinned repositories. If a r
 2. Index them:
 
    ```bash
-   bunx convex run rag:bootstrap
+   bunx convex run rag:reindexPinned
    ```
 
 3. Optional: point a GitHub push webhook at `{NEXT_PUBLIC_CONVEX_SITE_URL}/github/webhook` with `GITHUB_WEBHOOK_SECRET`. A push that adds, changes, or removes `CONTEXT.md` reindexes that repo.

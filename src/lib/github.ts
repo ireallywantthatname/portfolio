@@ -73,6 +73,25 @@ const PINNED_QUERY = `
   }
 `;
 
+function isAllowedReadmeImageUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return false;
+    if (
+      url.hostname === "raw.githubusercontent.com" ||
+      url.hostname === "user-images.githubusercontent.com"
+    ) {
+      return true;
+    }
+    return (
+      url.hostname === "github.com" &&
+      url.pathname.startsWith("/user-attachments/assets/")
+    );
+  } catch {
+    return false;
+  }
+}
+
 function extractReadmeImageUrl(
   readmeText: string | null | undefined,
   owner: string,
@@ -107,7 +126,10 @@ function extractReadmeImageUrl(
     }
 
     if (raw.startsWith("http://") || raw.startsWith("https://")) {
-      return raw;
+      if (isAllowedReadmeImageUrl(raw)) {
+        return raw;
+      }
+      continue;
     }
 
     const cleanPath = raw.replace(/^\.?\//, "");
@@ -139,7 +161,7 @@ export async function getPinnedRepos(
         query: PINNED_QUERY,
         variables: { login },
       }),
-      next: { revalidate: 3600 },
+      next: { revalidate: 28800 },
     });
 
     if (!res.ok) {
@@ -209,7 +231,7 @@ export async function getGitHubProfile(
       `https://api.github.com/users/${encodeURIComponent(login)}`,
       {
         headers,
-        next: { revalidate: 3600 },
+        next: { revalidate: 28800 },
       },
     );
 

@@ -1,6 +1,6 @@
 const EMBEDDING_DIMS = 768;
-const PRIMARY_MODEL = "text-embedding-004";
-const FALLBACK_MODEL = "gemini-embedding-001";
+const EMBEDDING_MODEL = "gemini-embedding-001";
+const MAX_BATCH_SIZE = 100;
 
 type EmbedResponse = {
   embedding?: { values?: number[] };
@@ -20,20 +20,40 @@ function getApiKey(): string {
   return key;
 }
 
+function normalizeDims(values: number[]): number[] {
+  if (values.length < EMBEDDING_DIMS) {
+    throw new Error(
+      `Embedding dimension mismatch: got ${values.length}, expected ${EMBEDDING_DIMS}`,
+    );
+  }
+
+  const sliced =
+    values.length === EMBEDDING_DIMS ? values : values.slice(0, EMBEDDING_DIMS);
+
+  let sumSq = 0;
+  for (const value of sliced) {
+    sumSq += value * value;
+  }
+
+  const norm = Math.sqrt(sumSq);
+  if (norm === 0) {
+    throw new Error("Embedding vector has zero magnitude");
+  }
+
+  return sliced.map((value) => value / norm);
+}
+
 async function embedOne(
   text: string,
-  model: string,
   taskType: "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY",
 ): Promise<number[]> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${getApiKey()}`;
-  const body: Record<string, unknown> = {
-    model: `models/${model}`,
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${EMBEDDING_MODEL}:embedContent?key=${getApiKey()}`;
+  const body = {
+    model: `models/${EMBEDDING_MODEL}`,
     content: { parts: [{ text }] },
     taskType,
+    outputDimensionality: EMBEDDING_DIMS,
   };
-  if (model === FALLBACK_MODEL) {
-    body.outputDimensionality = EMBEDDING_DIMS;
-  }
 
   const res = await fetch(url, {
     method: "POST",
@@ -51,82 +71,58 @@ async function embedOne(
   return normalizeDims(values);
 }
 
-function normalizeDims(values: number[]): number[] {
-  if (values.length === EMBEDDING_DIMS) return values;
-  if (values.length > EMBEDDING_DIMS) return values.slice(0, EMBEDDING_DIMS);
-  throw new Error(
-    `Embedding dimension mismatch: got ${values.length}, expected ${EMBEDDING_DIMS}`,
-  );
-}
-
-async function withModelFallback<T>(
-  run: (model: string) => Promise<T>,
-): Promise<T> {
-  try {
-    return await run(PRIMARY_MODEL);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (
-      message.includes("not found") ||
-      message.includes("404") ||
-      message.includes("deprecated") ||
-      message.includes("is not supported")
-    ) {
-      return await run(FALLBACK_MODEL);
-    }
-    throw err;
+async function embedDocumentBatch(texts: string[]): Promise<number[][]> {
+  const [first] = texts;
+  if (texts.length === 1 && first !== undefined) {
+    return [await embedOne(first, "RETRIEVAL_DOCUMENT")];
   }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${EMBEDDING_MODEL}:batchEmbedContents?key=${getApiKey()}`;
+  const requests = texts.map((text) => ({
+    model: `models/${EMBEDDING_MODEL}`,
+    content: { parts: [{ text }] },
+    taskType: "RETRIEVAL_DOCUMENT",
+    outputDimensionality: EMBEDDING_DIMS,
+  }));
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ requests }),
+  });
+  const json = (await res.json()) as BatchEmbedResponse;
+  if (!res.ok) {
+    throw new Error(
+      json.error?.message ?? `Batch embedding failed (${res.status})`,
+    );
+  }
+  const embeddings = json.embeddings ?? [];
+  if (embeddings.length !== texts.length) {
+    throw new Error(
+      `Batch embedding count mismatch: ${embeddings.length} vs ${texts.length}`,
+    );
+  }
+  return embeddings.map((e, i) => {
+    const values = e.values;
+    if (!values || values.length === 0) {
+      throw new Error(`Missing embedding for chunk ${i}`);
+    }
+    return normalizeDims(values);
+  });
 }
 
 export async function embedQuery(text: string): Promise<number[]> {
-  return withModelFallback((model) => embedOne(text, model, "RETRIEVAL_QUERY"));
+  return embedOne(text, "RETRIEVAL_QUERY");
 }
 
 export async function embedDocuments(texts: string[]): Promise<number[][]> {
   if (texts.length === 0) return [];
 
-  return withModelFallback(async (model) => {
-    const [first] = texts;
-    if (texts.length === 1 && first !== undefined) {
-      return [await embedOne(first, model, "RETRIEVAL_DOCUMENT")];
-    }
-
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:batchEmbedContents?key=${getApiKey()}`;
-    const requests = texts.map((text) => {
-      const req: Record<string, unknown> = {
-        model: `models/${model}`,
-        content: { parts: [{ text }] },
-        taskType: "RETRIEVAL_DOCUMENT",
-      };
-      if (model === FALLBACK_MODEL) {
-        req.outputDimensionality = EMBEDDING_DIMS;
-      }
-      return req;
-    });
-
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ requests }),
-    });
-    const json = (await res.json()) as BatchEmbedResponse;
-    if (!res.ok) {
-      throw new Error(
-        json.error?.message ?? `Batch embedding failed (${res.status})`,
-      );
-    }
-    const embeddings = json.embeddings ?? [];
-    if (embeddings.length !== texts.length) {
-      throw new Error(
-        `Batch embedding count mismatch: ${embeddings.length} vs ${texts.length}`,
-      );
-    }
-    return embeddings.map((e, i) => {
-      const values = e.values;
-      if (!values || values.length === 0) {
-        throw new Error(`Missing embedding for chunk ${i}`);
-      }
-      return normalizeDims(values);
-    });
-  });
+  const results: number[][] = [];
+  for (let i = 0; i < texts.length; i += MAX_BATCH_SIZE) {
+    const batch = texts.slice(i, i + MAX_BATCH_SIZE);
+    const embeddings = await embedDocumentBatch(batch);
+    results.push(...embeddings);
+  }
+  return results;
 }

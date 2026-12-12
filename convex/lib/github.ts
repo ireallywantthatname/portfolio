@@ -35,7 +35,7 @@ export async function fetchContextMd(
   repo: string,
 ): Promise<ContextFile> {
   const res = await fetch(
-    `https://api.github.com/repos/${owner}/${repo}/contents/CONTEXT.md`,
+    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/CONTEXT.md`,
     {
       headers: {
         Authorization: `Bearer ${getToken()}`,
@@ -64,7 +64,9 @@ export async function fetchContextMd(
     throw new Error(`Unsupported encoding ${encoding}`);
   }
 
-  const content = atob(json.content.replace(/\n/g, ""));
+  const binary = atob(json.content.replace(/\n/g, ""));
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  const content = new TextDecoder("utf-8").decode(bytes);
   return { content, sha: json.sha ?? "" };
 }
 

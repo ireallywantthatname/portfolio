@@ -13,6 +13,9 @@ type SearchHit = {
   score: number;
 };
 
+const MAX_SEARCH_QUERY_CHARS = 1500;
+const MAX_ASSISTANT_SNIPPET_CHARS = 240;
+
 function extractText(message: UIMessage): string {
   return message.parts
     .filter(
@@ -21,6 +24,44 @@ function extractText(message: UIMessage): string {
     .map((part) => part.text)
     .join("")
     .trim();
+}
+
+function buildSearchQuery(
+  messages: UIMessage[],
+  latestUserText: string,
+): string {
+  const parts: string[] = [];
+  let userCount = 0;
+  let assistantIncluded = false;
+
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (!message) continue;
+    const text = extractText(message);
+    if (!text) continue;
+
+    if (message.role === "user" && userCount < 2) {
+      parts.unshift(text);
+      userCount += 1;
+    } else if (
+      message.role === "assistant" &&
+      userCount === 1 &&
+      !assistantIncluded
+    ) {
+      parts.unshift(text.slice(0, MAX_ASSISTANT_SNIPPET_CHARS));
+      assistantIncluded = true;
+    }
+
+    if (userCount >= 2 && assistantIncluded) {
+      break;
+    }
+  }
+
+  const combined = parts.join("\n").trim();
+  if (!combined) return latestUserText;
+  return combined.length <= MAX_SEARCH_QUERY_CHARS
+    ? combined
+    : combined.slice(combined.length - MAX_SEARCH_QUERY_CHARS);
 }
 
 function buildSystemPrompt(hits: SearchHit[]): string {
@@ -78,15 +119,19 @@ export async function POST(req: Request) {
     return new Response("message too long", { status: 400 });
   }
 
+  const searchQuery = buildSearchQuery(messages, query);
   const convex = new ConvexHttpClient(convexUrl);
-  let hits: SearchHit[] = [];
+  let hits: SearchHit[];
   try {
     hits = (await convex.action(api.rag.search, {
-      query,
+      query: searchQuery,
       limit: 8,
     })) as SearchHit[];
-  } catch {
-    hits = [];
+  } catch (error) {
+    console.error("Convex RAG search failed", error);
+    return new Response("Project search is temporarily unavailable", {
+      status: 503,
+    });
   }
 
   const modelMessages = await convertToModelMessages(messages);

@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import {
+  type ActionCtx,
   action,
   internalAction,
   internalMutation,
@@ -13,6 +14,7 @@ import { embedDocuments, embedQuery } from "./lib/embed";
 import { fetchContextMd, listPinnedRepos } from "./lib/github";
 
 const DEFAULT_OWNER = "ireallywantthatname";
+const MAX_PRUNE_BATCH = 400;
 
 export const replaceRepoChunks = internalMutation({
   args: {
@@ -56,6 +58,37 @@ export const replaceRepoChunks = internalMutation({
   },
 });
 
+export const pruneStaleRepos = internalMutation({
+  args: {
+    keepRepos: v.array(
+      v.object({
+        owner: v.string(),
+        repo: v.string(),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const keep = new Set(
+      args.keepRepos.map((item) => `${item.owner}/${item.repo}`),
+    );
+    let deleted = 0;
+
+    for await (const row of ctx.db.query("projectChunks")) {
+      if (keep.has(`${row.owner}/${row.repo}`)) {
+        continue;
+      }
+      await ctx.db.delete("projectChunks", row._id);
+      deleted += 1;
+      if (deleted >= MAX_PRUNE_BATCH) {
+        await ctx.scheduler.runAfter(0, internal.rag.pruneStaleRepos, args);
+        return { deleted, hasMore: true };
+      }
+    }
+
+    return { deleted, hasMore: false };
+  },
+});
+
 export const fetchChunksByIds = internalQuery({
   args: { ids: v.array(v.id("projectChunks")) },
   handler: async (ctx, args) => {
@@ -68,54 +101,58 @@ export const fetchChunksByIds = internalQuery({
   },
 });
 
+async function reindexRepoImpl(ctx: ActionCtx, owner: string, repo: string) {
+  const file = await fetchContextMd(owner, repo);
+  if (!file) {
+    await ctx.runMutation(internal.rag.replaceRepoChunks, {
+      owner,
+      repo,
+      chunks: [],
+    });
+    return { status: "cleared" as const, chunks: 0 };
+  }
+
+  const pieces = chunkMarkdown(file.content);
+  if (pieces.length === 0) {
+    await ctx.runMutation(internal.rag.replaceRepoChunks, {
+      owner,
+      repo,
+      sourceSha: file.sha,
+      chunks: [],
+    });
+    return { status: "empty" as const, chunks: 0 };
+  }
+
+  const embeddings = await embedDocuments(pieces);
+  const chunks = pieces.map((content, chunkIndex) => {
+    const embedding = embeddings[chunkIndex];
+    if (!embedding) {
+      throw new Error("embedding count mismatch");
+    }
+    return {
+      chunkIndex,
+      content,
+      embedding,
+    };
+  });
+
+  await ctx.runMutation(internal.rag.replaceRepoChunks, {
+    owner,
+    repo,
+    sourceSha: file.sha,
+    chunks,
+  });
+
+  return { status: "indexed" as const, chunks: chunks.length };
+}
+
 export const reindexRepo = internalAction({
   args: {
     owner: v.string(),
     repo: v.string(),
   },
   handler: async (ctx, args) => {
-    const file = await fetchContextMd(args.owner, args.repo);
-    if (!file) {
-      await ctx.runMutation(internal.rag.replaceRepoChunks, {
-        owner: args.owner,
-        repo: args.repo,
-        chunks: [],
-      });
-      return { status: "cleared" as const, chunks: 0 };
-    }
-
-    const pieces = chunkMarkdown(file.content);
-    if (pieces.length === 0) {
-      await ctx.runMutation(internal.rag.replaceRepoChunks, {
-        owner: args.owner,
-        repo: args.repo,
-        sourceSha: file.sha,
-        chunks: [],
-      });
-      return { status: "empty" as const, chunks: 0 };
-    }
-
-    const embeddings = await embedDocuments(pieces);
-    const chunks = pieces.map((content, chunkIndex) => {
-      const embedding = embeddings[chunkIndex];
-      if (!embedding) {
-        throw new Error("embedding count mismatch");
-      }
-      return {
-        chunkIndex,
-        content,
-        embedding,
-      };
-    });
-
-    await ctx.runMutation(internal.rag.replaceRepoChunks, {
-      owner: args.owner,
-      repo: args.repo,
-      sourceSha: file.sha,
-      chunks,
-    });
-
-    return { status: "indexed" as const, chunks: chunks.length };
+    return reindexRepoImpl(ctx, args.owner, args.repo);
   },
 });
 
@@ -134,10 +171,7 @@ export const reindexPinned = internalAction({
     }> = [];
 
     for (const item of repos) {
-      const result: {
-        status: string;
-        chunks: number;
-      } = await ctx.runAction(internal.rag.reindexRepo, item);
+      const result = await reindexRepoImpl(ctx, item.owner, item.repo);
       results.push({
         owner: item.owner,
         repo: item.repo,
@@ -146,30 +180,19 @@ export const reindexPinned = internalAction({
       });
     }
 
-    return { owner, count: results.length, results };
-  },
-});
+    const pruned: { deleted: number; hasMore: boolean } = await ctx.runMutation(
+      internal.rag.pruneStaleRepos,
+      {
+        keepRepos: repos,
+      },
+    );
 
-export const bootstrap = action({
-  args: {
-    owner: v.optional(v.string()),
-  },
-  handler: async (
-    ctx,
-    args,
-  ): Promise<{
-    owner: string;
-    count: number;
-    results: Array<{
-      owner: string;
-      repo: string;
-      status: string;
-      chunks: number;
-    }>;
-  }> => {
-    return await ctx.runAction(internal.rag.reindexPinned, {
-      owner: args.owner,
-    });
+    return {
+      owner,
+      count: results.length,
+      pruned: pruned.deleted,
+      results,
+    };
   },
 });
 
