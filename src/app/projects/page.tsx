@@ -1,8 +1,15 @@
+import type { Metadata } from "next";
+
 import { ProjectCard } from "@/components/project-card";
 import { OpenProjectChatButton } from "@/components/project-chat";
 import { getPinnedRepos } from "@/lib/github";
 import { site } from "@/lib/site";
 import { btnSecondary, pageWrap, panel, panelSoft } from "@/lib/styles";
+
+export const metadata: Metadata = {
+  title: "Projects",
+  description: "Pinned GitHub repositories by Akash De Silva.",
+};
 
 export const revalidate = 28800;
 

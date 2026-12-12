@@ -1,7 +1,13 @@
 import { SiGithub, SiProtonmail } from "@icons-pack/react-simple-icons";
+import type { Metadata } from "next";
 
 import { site } from "@/lib/site";
 import { btnChip, label, pageWrap, panel, panelSoft } from "@/lib/styles";
+
+export const metadata: Metadata = {
+  title: "Contacts",
+  description: "Contact Akash De Silva by email or on GitHub.",
+};
 
 const links = [
   {
@@ -56,23 +62,26 @@ export default function ContactsPage() {
         </section>
 
         <section className="flex flex-wrap gap-3">
-          {links.map((link) => (
-            <a
-              key={link.label}
-              target="_blank"
-              rel="noreferrer"
-              href={link.href}
-              className={btnChip}
-            >
-              <link.icon title={link.label} className="size-6" />
-              <span className="flex flex-col items-start gap-0.5 normal-case tracking-normal">
-                <span className="text-[10px] font-bold uppercase tracking-[0.16em]">
-                  {link.label}
+          {links.map((link) => {
+            const isExternal = link.href.startsWith("http");
+            return (
+              <a
+                key={link.label}
+                target={isExternal ? "_blank" : undefined}
+                rel={isExternal ? "noreferrer" : undefined}
+                href={link.href}
+                className={btnChip}
+              >
+                <link.icon title={link.label} className="size-6" />
+                <span className="flex flex-col items-start gap-0.5 normal-case tracking-normal">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.16em]">
+                    {link.label}
+                  </span>
+                  <span className="text-sm font-bold">{link.detail}</span>
                 </span>
-                <span className="text-sm font-bold">{link.detail}</span>
-              </span>
-            </a>
-          ))}
+              </a>
+            );
+          })}
         </section>
       </div>
     </div>

@@ -4,7 +4,13 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { site } from "@/lib/site";
-import { btnSecondary, pageWrap, panel, panelSoft } from "@/lib/styles";
+import {
+  btnPrimary,
+  btnSecondary,
+  pageWrap,
+  panel,
+  panelSoft,
+} from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
 export function PersistentResume() {
@@ -46,14 +52,24 @@ export function PersistentResume() {
               Full document below, or open it in a new tab.
             </p>
           </div>
-          <a
-            href={site.resume}
-            target="_blank"
-            rel="noreferrer"
-            className={btnSecondary}
-          >
-            Open full
-          </a>
+          <div className="flex flex-wrap gap-3">
+            <a
+              href={site.resumePdf}
+              target="_blank"
+              rel="noreferrer"
+              className={btnPrimary}
+            >
+              Download PDF
+            </a>
+            <a
+              href={site.resume}
+              target="_blank"
+              rel="noreferrer"
+              className={btnSecondary}
+            >
+              Open full
+            </a>
+          </div>
         </header>
 
         <section className={`${panel} min-h-0 flex-1 overflow-hidden p-0`}>

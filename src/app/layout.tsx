@@ -31,6 +31,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const profile = await getGitHubProfile(site.githubUser);
 
   return {
+    metadataBase: new URL(site.url),
     title: {
       default: profile.name,
       template: `%s · ${profile.name}`,
@@ -42,7 +43,7 @@ export async function generateMetadata(): Promise<Metadata> {
       type: "website",
     },
     twitter: {
-      card: "summary",
+      card: "summary_large_image",
       title: profile.name,
       description: profile.bio,
     },

@@ -8,7 +8,10 @@ export function Marquee({ items }: { items: readonly string[] }) {
           </span>
         ))}
       </div>
-      <div className="absolute top-0 animate-marquee2 whitespace-nowrap py-3 motion-reduce:animate-none">
+      <div
+        aria-hidden="true"
+        className="absolute top-0 animate-marquee2 whitespace-nowrap py-3 motion-reduce:animate-none"
+      >
         {items.map((item) => (
           <span key={`b-${item}`} className="mx-4 text-xl">
             {item}
