@@ -1,9 +1,4 @@
-- this is my personal portfolio.
-- don't add any comments in the codebase.
-- keep the codebase minimal and simple.
-- always follow next.js conventions (e.g. <Image> instead of <img>).
-- always use bun.
-- always add shadcn components for composing the UI.
+- Commit each logical change separately as an atomic Git commit.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
